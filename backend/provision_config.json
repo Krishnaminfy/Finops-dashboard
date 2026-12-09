@@ -1,0 +1,11 @@
+{
+  "profile_prefix": "minfy-L1-",
+  "policy_name": "MinfyFinOpsReadPolicy",
+  "clients": {
+    "acme": ["111122223333", "444455556666"],
+    "globex": ["777788889999"]
+  },
+  "profiles": {
+    "777788889999": "minfy-L1-globex-prod"
+  }
+}

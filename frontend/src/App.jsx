@@ -1,25 +1,26 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   PieChart, Pie, Cell,
 } from "recharts";
-import { getCustomers, getCosts, getOverview } from "./api";
+import { getAccounts, getCosts, getCustomers, getOverview, getPmos, getSummary, setScope } from "./apiExtra";
+import ClientBoxes from "./components/ClientBoxes";
+import ViewSwitcher from "./components/ViewSwitcher";
+import Onboarding from "./components/Onboarding";
+import CostExplorer from "./components/CostExplorer";
+import Security from "./components/Security";
+import Recommendations from "./components/Recommendations";
+import Inventory from "./components/Inventory";
+import Budgets from "./components/Budgets";
+import { COLORS, Kpi, Status, usd, useLoad } from "./components/ui";
 
-const COLORS = ["#2563eb", "#0ea5e9", "#14b8a6", "#f59e0b", "#8b5cf6", "#94a3b8"];
+
+import ChatWidget from "./components/ChatWidget";
+
 const ALERT_PCT = 10; // flag clients whose spend rose more than this
-const NAV = ["Overview", "Dashboard", "Cost explorer", "Accounts", "Budgets", "Recommendations"];
-const usd = (n) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const NAV = ["Overview", "Dashboard", "Cost explorer", "Accounts", "Inventory", "Security", "Recommendations", "Budgets", "Onboarding"];
+const DATE_PAGES = ["Overview", "Dashboard", "Accounts"]; // pages that use the date-range selector
 const pctChange = (cur, prev) => (cur == null || !prev ? null : ((cur - prev) / prev) * 100);
-
-function Kpi({ label, value, note, tone }) {
-  return (
-    <div className="card kpi">
-      <span className="muted">{label}</span>
-      <strong>{value}</strong>
-      <span className={`note ${tone || ""}`}>{note}</span>
-    </div>
-  );
-}
 
 function Flag({ pct }) {
   if (pct === null) return <span className="muted">n/a</span>;
@@ -31,25 +32,9 @@ function Flag({ pct }) {
   );
 }
 
-function useLoad(loader, deps) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setData(null); setError("");
-    loader().then(setData).catch((e) => setError(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return [data, error];
-}
-
-const Status = ({ error }) => (
-  <div className={`card empty ${error ? "err" : ""}`}>
-    {error ? `${error}. Check that the API is running and try again.` : "Loading…"}
-  </div>
-);
-
 function Overview({ days, onOpen }) {
   const [rows, error] = useLoad(() => getOverview(days), [days]);
+  const [sum] = useLoad(() => getSummary(), []);
   if (!rows) return <Status error={error} />;
 
   const list = rows.map((r) => ({ ...r, pct: pctChange(r.total, r.prev_total) }))
@@ -63,13 +48,20 @@ function Overview({ days, onOpen }) {
       <div className="kpis">
         <Kpi label={`Total spend, last ${days} days`} value={usd(total)} note={`${list.length} clients, ${accounts} accounts`} />
         <Kpi label="Clients with a spend increase" value={flagged} note={`More than ${ALERT_PCT}% vs previous ${days} days`} tone={flagged ? "up" : ""} />
+        {sum && <Kpi label="Avg security score" value={sum.avg_security_score ?? "—"}
+                     note={`${sum.accounts_scanned} of ${sum.accounts_total} accounts scanned · ${sum.critical_high_open} critical/high open`}
+                     tone={sum.avg_security_score != null && sum.avg_security_score < 60 ? "up" : ""} />}
+        {sum && <Kpi label="Savings opportunity / month" value={usd(sum.monthly_savings)}
+                     note="Unattached EBS, idle Elastic IPs" tone={sum.monthly_savings ? "down" : ""} />}
+        {sum && <Kpi label="Budgets over / at risk" value={sum.budgets_over + sum.budgets_at_risk}
+                     note={`${sum.budgets_set} budgets set`} tone={sum.budgets_over + sum.budgets_at_risk ? "up" : ""} />}
       </div>
       <div className="card">
         <h3>Clients</h3>
         <div className="scroll">
           <table>
             <thead>
-              <tr><th>Client</th><th className="r">Accounts</th><th className="r">Spend</th><th className="r">Previous</th><th className="r">Change</th></tr>
+              <tr><th>Client</th><th>PMO</th><th className="r">Accounts</th><th className="r">Spend</th><th className="r">Previous</th><th className="r">Change</th></tr>
             </thead>
             <tbody>
               {list.map((r) => (
@@ -77,6 +69,7 @@ function Overview({ days, onOpen }) {
                     onClick={() => onOpen(r.customer_code)}
                     onKeyDown={(e) => e.key === "Enter" && onOpen(r.customer_code)}>
                   <td className="code">{r.customer_code}</td>
+                  <td>{r.pmo_name || "Unassigned"}</td>
                   <td className="r">{r.accounts}</td>
                   <td className="r">{r.total == null ? "—" : usd(r.total)}</td>
                   <td className="r">{r.prev_total == null ? "—" : usd(r.prev_total)}</td>
@@ -93,11 +86,16 @@ function Overview({ days, onOpen }) {
   );
 }
 
-function Dashboard({ customer, days }) {
+function Dashboard({ customer, days, onOnboard }) {
   const [data, error] = useLoad(() => getCosts(customer.code, days), [customer.code, days]);
 
   if (customer.status !== "active")
-    return <div className="card empty">This client isn't connected yet. Finish onboarding to see costs.</div>;
+    return (
+      <div className="card empty">
+        This client isn't connected yet. Finish onboarding to see costs.{" "}
+        {onOnboard && <button onClick={onOnboard}>Go to Onboarding</button>}
+      </div>
+    );
   if (!data) return <Status error={error} />;
 
   const total = data.daily.reduce((a, d) => a + d.cost, 0);
@@ -188,21 +186,28 @@ function Dashboard({ customer, days }) {
   );
 }
 
-function Accounts({ customers }) {
+function Accounts({ days }) {
+  const [rows, error] = useLoad(() => getAccounts(days), [days]);
+  if (!rows) return <Status error={error} />;
+  const total = rows.reduce((a, r) => a + (r.cost || 0), 0);
   return (
     <div className="card">
-      <h3>Connected clients</h3>
+      <h3>AWS accounts <span className="muted">· last {days} days · {usd(total)}</span></h3>
       <div className="scroll">
         <table>
-          <thead><tr><th>Client</th><th className="r">Accounts</th><th className="r">Active</th><th>Status</th><th>Last sync</th></tr></thead>
+          <thead>
+            <tr><th>Account</th><th>Account ID</th><th>Client</th><th>PMO</th><th>Status</th><th className="r">Spend</th><th>Last sync</th></tr>
+          </thead>
           <tbody>
-            {customers.map((c) => (
-              <tr key={c.code}>
-                <td className="code">{c.code}</td>
-                <td className="r">{c.accounts}</td>
-                <td className="r">{c.active_accounts}</td>
-                <td><span className={`pill ${c.status}`}>{c.status}</span></td>
-                <td>{c.last_sync ? new Date(c.last_sync).toLocaleString() : "Never"}</td>
+            {rows.map((r) => (
+              <tr key={r.account_id}>
+                <td>{r.account_name || "—"}</td>
+                <td>{r.account_id}</td>
+                <td className="code">{r.customer_code}</td>
+                <td>{r.pmo_name || "Unassigned"}</td>
+                <td><span className={`pill ${r.status}`}>{r.status}</span></td>
+                <td className="r">{r.cost == null ? "—" : usd(r.cost)}</td>
+                <td>{r.last_sync ? new Date(r.last_sync).toLocaleString() : "Never"}</td>
               </tr>
             ))}
           </tbody>
@@ -212,37 +217,92 @@ function Accounts({ customers }) {
   );
 }
 
+const VIEW_KEY = "finops-view";
+const loadView = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY));
+    if (v && ["finops", "management", "pmo"].includes(v.role)) return { role: v.role, pmos: Array.isArray(v.pmos) ? v.pmos : [] };
+  } catch { /* no saved view */ }
+  return { role: "finops", pmos: [] };
+};
+
 export default function App() {
   const [page, setPage] = useState("Overview");
+  const [view, setView] = useState(loadView); // {role: finops | management | pmo, pmos: [emails]}
+  const [pmos, setPmos] = useState([]);
   const [customers, setCustomers] = useState([]);
-  const [code, setCode] = useState(null);
+  const [client, setClient] = useState(null);  // client opened from the Dashboard boxes
   const [days, setDays] = useState(30);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    getCustomers()
-      .then((c) => { setCustomers(c); setCode(c[0]?.code ?? null); })
-      .catch((e) => setError(e.message));
-  }, []);
+  // PMO view filter: sent with every API call. Set during render so it is in place before any page loads data.
+  const scope = view.role === "pmo" ? (view.pmos.length ? view.pmos.join(",") : "__none__") : "";
+  setScope(scope);
 
-  const customer = customers.find((c) => c.code === code);
-  const open = (c) => { setCode(c); setPage("Dashboard"); };
+  useEffect(() => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* ignore */ } }, [view]);
+  useEffect(() => { getPmos().then(setPmos).catch(() => {}); }, [view.role]);
+
+  // reusable, so Onboarding can refresh the client list after a sync finishes
+  const loadCustomers = useCallback(
+    () =>
+      getCustomers()
+        .then((c) => {
+          setCustomers(c);
+          setClient((prev) => (prev && c.some((x) => x.code === prev) ? prev : null));
+          setLoaded(true);
+        })
+        .catch((e) => setError(e.message)),
+    []
+  );
+  const refresh = () => { loadCustomers(); getPmos().then(setPmos).catch(() => {}); };
+  useEffect(() => { setError(""); loadCustomers(); }, [loadCustomers, scope]);
+
+  // Only the FinOps team onboards clients. (UI only for now; the server will enforce it with the login page.)
+  const canOnboard = view.role === "finops";
+  const nav = canOnboard ? NAV : NAV.filter((n) => n !== "Onboarding");
+  useEffect(() => { if (page === "Onboarding" && !canOnboard) setPage("Overview"); }, [canOnboard, page]);
+
+  const customer = customers.find((c) => c.code === client);
+  const open = (c) => { setClient(c); setPage("Dashboard"); };
+  const goPage = (n) => { setPage(n); if (n === "Dashboard") setClient(null); };
 
   let body;
   if (error) body = <Status error={error} />;
-  else if (!customer) body = <Status />;
+  else if (!loaded) body = <Status />;
+  else if (page === "Onboarding") body = <Onboarding customers={customers} onDone={refresh} />;
+  else if (!customers.length) body = (
+    <div className="card empty">
+      {view.role === "pmo"
+        ? (view.pmos.length ? "The selected PMO(s) have no clients yet." : "Select one or more PMOs in the View selector to see their clients.")
+        : <>No clients yet. {canOnboard && <button onClick={() => setPage("Onboarding")}>Connect your first account</button>}</>}
+    </div>
+  );
   else if (page === "Overview") body = <Overview days={days} onOpen={open} />;
-  else if (page === "Dashboard") body = <Dashboard customer={customer} days={days} />;
-  else if (page === "Accounts") body = <Accounts customers={customers} />;
+  else if (page === "Dashboard") body = customer ? (
+    <>
+      <div className="card">
+        <button onClick={() => setClient(null)}>← All clients</button>{" "}
+        <b className="code">{customer.code}</b> <span className="muted">PMO: {customer.pmo_name || "Unassigned"}</span>
+      </div>
+      <Dashboard customer={customer} days={days} onOnboard={canOnboard ? () => setPage("Onboarding") : null} />
+    </>
+  ) : <ClientBoxes days={days} onOpen={open} />;
+  else if (page === "Accounts") body = <Accounts days={days} />;
+  else if (page === "Cost explorer") body = <CostExplorer customers={customers} />;
+  else if (page === "Inventory") body = <Inventory customers={customers} />;
+  else if (page === "Security") body = <Security customers={customers} />;
+  else if (page === "Recommendations") body = <Recommendations goTo={goPage} />;
+  else if (page === "Budgets") body = <Budgets canEdit={view.role === "finops"} />;
   else body = <div className="card empty">{page} is planned for a later phase.</div>;
 
   return (
     <div className="shell">
       <aside>
-        <div className="brand">Minfy FinOps</div>
+        <div className="brand">FinOps and Security</div>
         <nav>
-          {NAV.map((n) => (
-            <button key={n} className={n === page ? "on" : ""} onClick={() => setPage(n)}>{n}</button>
+          {nav.map((n) => (
+            <button key={n} className={n === page ? "on" : ""} onClick={() => goPage(n)}>{n}</button>
           ))}
         </nav>
       </aside>
@@ -250,20 +310,20 @@ export default function App() {
         <header>
           <h2>{page}</h2>
           <div className="controls">
-            {page === "Dashboard" && (
-              <select value={code ?? ""} onChange={(e) => setCode(e.target.value)} aria-label="Client">
-                {customers.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+            <ViewSwitcher view={view} setView={setView} pmos={pmos} />
+            {DATE_PAGES.includes(page) && (
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Date range">
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
               </select>
             )}
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Date range">
-              <option value={7}>Last 7 days</option>
-              <option value={30}>Last 30 days</option>
-              <option value={90}>Last 90 days</option>
-            </select>
           </div>
         </header>
-        {body}
+        {/* the key remounts the page when the view changes, so it reloads with the new filter */}
+        <div key={`${view.role}|${scope}`}>{body}</div>
       </main>
+      <ChatWidget />
     </div>
   );
 }

@@ -1,0 +1,57 @@
+/* All classes are prefixed fb- so nothing clashes with styles.css */
+.fb-fab { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
+  background: #ff9900; color: #232f3e; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 18px rgba(0,0,0,.28); z-index: 9999; transition: transform .15s; }
+.fb-fab:hover { transform: scale(1.06); }
+
+.fb-panel { position: fixed; right: 24px; bottom: 92px; width: 400px; max-width: calc(100vw - 32px); height: min(620px, calc(100vh - 120px));
+  display: flex; flex-direction: column; background: #fff; border-radius: 14px; overflow: hidden; z-index: 9999;
+  box-shadow: 0 12px 40px rgba(0,0,0,.28); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c2430; }
+
+.fb-head { background: #232f3e; color: #fff; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; }
+.fb-head b { display: block; font-size: 15px; }
+.fb-head small { color: #aab4c3; font-size: 12px; }
+.fb-head-btns { display: flex; gap: 6px; }
+.fb-head-btns button { background: transparent; border: 0; color: #cfd6e0; cursor: pointer; font-size: 13px; padding: 4px 8px; border-radius: 6px; }
+.fb-head-btns button:hover { background: rgba(255,255,255,.12); color: #fff; }
+
+.fb-body { flex: 1; overflow-y: auto; padding: 14px 12px; background: #efeae2; display: flex; flex-direction: column; gap: 8px; }
+.fb-row { display: flex; }
+.fb-row.me { justify-content: flex-end; }
+.fb-bubble { max-width: 92%; padding: 8px 11px; border-radius: 10px; box-shadow: 0 1px 1px rgba(0,0,0,.08); word-wrap: break-word; }
+.fb-bubble.me { background: #d9fdd3; border-top-right-radius: 2px; }
+.fb-bubble.bot { background: #fff; border-top-left-radius: 2px; }
+.fb-bubble.err { background: #fdecea; color: #8a1c10; }
+.fb-bubble p { margin: 0 0 6px; } .fb-bubble p:last-child { margin: 0; }
+.fb-bubble ul { margin: 4px 0 6px; padding-left: 18px; }
+.fb-bubble li { margin: 2px 0; }
+
+.fb-welcome { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.fb-chip { text-align: left; background: #fff7e6; border: 1px solid #ffd591; border-radius: 16px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+.fb-chip:hover { background: #ffefcc; }
+
+.fb-data { margin-top: 8px; border: 1px solid #e2e6ec; border-radius: 8px; overflow: hidden; background: #fff; }
+.fb-scroll { max-height: 220px; overflow: auto; }
+.fb-data table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.fb-data th { position: sticky; top: 0; background: #f3f5f8; text-align: left; padding: 5px 8px; white-space: nowrap; border-bottom: 1px solid #e2e6ec; }
+.fb-data td { padding: 4px 8px; border-bottom: 1px solid #f0f2f5; white-space: nowrap; }
+.fb-data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.fb-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; font-size: 11px; color: #6b7685; background: #fafbfc; }
+.fb-foot button, .fb-sql button { background: none; border: 0; color: #0b6bcb; cursor: pointer; font-size: 11px; padding: 0; }
+
+.fb-sql { margin-top: 6px; }
+.fb-sql pre { margin: 4px 0 0; padding: 6px 8px; background: #1c2430; color: #e6edf3; border-radius: 6px; font-size: 11px; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.fb-sql pre.bad { background: #4a1f1f; }
+.fb-tok { margin-top: 4px; font-size: 10px; color: #98a2b0; text-align: right; }
+
+.fb-dots i { display: inline-block; width: 6px; height: 6px; margin: 0 2px; background: #98a2b0; border-radius: 50%; animation: fb-b 1.2s infinite ease-in-out; }
+.fb-dots i:nth-child(2) { animation-delay: .15s; } .fb-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes fb-b { 0%, 80%, 100% { opacity: .3; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
+
+.fb-input { display: flex; gap: 8px; padding: 10px; background: #f0f2f5; border-top: 1px solid #e2e6ec; }
+.fb-input input { flex: 1; border: 0; border-radius: 20px; padding: 9px 14px; font: inherit; outline: none; }
+.fb-input input:focus { box-shadow: 0 0 0 2px #ff9900; }
+.fb-input button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: #ff9900; color: #232f3e; cursor: pointer; font-size: 15px; }
+.fb-input button:disabled { opacity: .45; cursor: default; }
+
+@media (max-width: 480px) { .fb-panel { right: 8px; bottom: 84px; width: calc(100vw - 16px); } .fb-fab { right: 16px; bottom: 16px; } }
